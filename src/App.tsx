@@ -402,8 +402,8 @@ export default function App() {
       setCurrentTime(v.currentTime);
       
       // Se passou do tempo final, volta para o início (loop no range)
-      // Usamos uma pequena margem (0.1) para garantir o loop fluido
-      if (isPlaying && state.endTime > 0 && v.currentTime >= state.endTime - 0.05) {
+      // DESATIVADO durante exportação para evitar conflito
+      if (!isExporting && isPlaying && state.endTime > 0 && v.currentTime >= state.endTime - 0.05) {
         v.currentTime = state.startTime;
       }
     }
@@ -572,7 +572,9 @@ export default function App() {
     }, 500);
 
     const interval = setInterval(() => {
-      if (video.duration > 0 && (video.ended || video.currentTime >= state.endTime - 0.05)) {
+      const isAtEnd = video.ended || video.currentTime >= state.endTime - 0.1;
+
+      if (video.duration > 0 && isAtEnd) {
         if (recorder.state === 'recording') {
           recorder.stop();
         }
@@ -587,7 +589,7 @@ export default function App() {
         const currentProgress = (video.currentTime - state.startTime) / totalRange;
         setExportProgress(Math.min(100, Math.max(0, currentProgress * 100)));
       }
-    }, 100);
+    }, 50);
   };
 
   return (
