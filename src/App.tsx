@@ -275,6 +275,21 @@ export default function App() {
     ctx.restore();
   }, [state]);
 
+  // Loop de Animação para o Canvas (Preview em tempo real)
+  useEffect(() => {
+    const animate = () => {
+      draw();
+      requestRef.current = requestAnimationFrame(animate);
+    };
+    
+    // Só rodamos o loop se tiver algo para desenhar
+    requestRef.current = requestAnimationFrame(animate);
+    
+    return () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    };
+  }, [draw]);
+
   // Pre-carregar imagens base (fundo, layout, logo)
   useEffect(() => {
     const loadAsset = (url: string | null, ref: React.MutableRefObject<HTMLImageElement | null>) => {
@@ -369,19 +384,26 @@ export default function App() {
     }
   };
 
+  const handleLoadedMetadata = () => {
+    if (videoRef.current) {
+      const v = videoRef.current;
+      setDuration(v.duration);
+      if (state.endTime === 0) {
+        setState(prev => ({ ...prev, endTime: v.duration }));
+      }
+      // Garante que o vídeo comece no startTime ao carregar
+      v.currentTime = state.startTime;
+    }
+  };
+
   const handleTimeUpdate = () => {
     if (videoRef.current) {
       const v = videoRef.current;
       setCurrentTime(v.currentTime);
-      setDuration(v.duration);
       
-      // Se não tiver endTime definido ainda, define agora que carregou
-      if (state.endTime === 0 && v.duration > 0) {
-        setState(prev => ({ ...prev, endTime: v.duration }));
-      }
-
       // Se passou do tempo final, volta para o início (loop no range)
-      if (isPlaying && state.endTime > 0 && v.currentTime >= state.endTime) {
+      // Usamos uma pequena margem (0.1) para garantir o loop fluido
+      if (isPlaying && state.endTime > 0 && v.currentTime >= state.endTime - 0.05) {
         v.currentTime = state.startTime;
       }
     }
@@ -604,8 +626,8 @@ export default function App() {
 
       <main className="max-w-[1600px] mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start relative">
         {/* Left Column: Preview (Fixed on Mobile, Sticky on Desktop) */}
-        <div className="fixed top-20 right-4 z-50 lg:static lg:sticky lg:top-24 lg:right-auto lg:col-span-4 flex flex-col gap-4 pointer-events-none lg:pointer-events-auto">
-          <div className="relative aspect-[9/16] bg-black rounded-xl lg:rounded-3xl overflow-hidden border border-white/20 shadow-2xl ml-auto lg:mx-auto w-[110px] sm:w-[140px] lg:w-full max-w-[360px] pointer-events-auto transition-all shadow-black/50">
+        <div className="fixed bottom-6 right-6 z-40 lg:static lg:sticky lg:top-24 lg:right-auto lg:col-span-4 flex flex-col gap-4 pointer-events-none lg:pointer-events-auto">
+          <div className="relative aspect-[9/16] bg-black rounded-xl lg:rounded-3xl overflow-hidden border border-white/20 shadow-2xl ml-auto lg:mx-auto w-[120px] sm:w-[160px] lg:w-full max-w-[360px] pointer-events-auto transition-all shadow-black/50 overflow-hidden ring-1 ring-white/10">
             {/* Canvas for Preview */}
             <canvas 
               ref={canvasRef}
@@ -631,15 +653,15 @@ export default function App() {
 
             {/* Playback Controls Overlay (Only for Video) */}
             {state.videoSrc && state.mediaType === 'video' && (
-              <div className="absolute bottom-2 lg:bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-1 lg:gap-4 bg-black/60 backdrop-blur-md px-2 lg:px-6 py-1 lg:py-3 rounded-full border border-white/10 opacity-0 hover:opacity-100 transition-opacity scale-75 lg:scale-100 origin-bottom">
+              <div className="absolute bottom-2 lg:bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-1 lg:gap-4 bg-black/80 backdrop-blur-md px-2 lg:px-6 py-1 lg:py-3 rounded-full border border-white/20 opacity-100 transition-all scale-75 lg:scale-100 origin-bottom z-30 shadow-lg">
                 <button onClick={togglePlay} className="p-1 lg:p-2 hover:text-red-500 transition-colors">
                   {isPlaying ? <Pause className="w-3 h-3 lg:w-6 lg:h-6 fill-current" /> : <Play className="w-3 h-3 lg:w-6 lg:h-6 fill-current" />}
                 </button>
-                <button onClick={() => { if(videoRef.current) videoRef.current.currentTime = 0; }} className="p-1 lg:p-2 hover:text-red-500 transition-colors">
+                <button onClick={() => { if(videoRef.current) videoRef.current.currentTime = state.startTime; }} className="p-1 lg:p-2 hover:text-red-500 transition-colors">
                   <RotateCcw className="w-3 h-3 lg:w-5 lg:h-5" />
                 </button>
-                <div className="hidden lg:block text-xs font-mono text-white/50 w-20 text-center">
-                  {Math.floor(currentTime)}s / {Math.floor(duration)}s
+                <div className="hidden lg:block text-xs font-mono text-white/50 w-24 text-center">
+                  {currentTime.toFixed(1)}s / {state.endTime.toFixed(1)}s
                 </div>
               </div>
             )}
@@ -650,7 +672,7 @@ export default function App() {
             ref={videoRef}
             src={state.videoSrc || undefined}
             onTimeUpdate={handleTimeUpdate}
-            onLoadedMetadata={handleTimeUpdate}
+            onLoadedMetadata={handleLoadedMetadata}
             onLoadedData={draw}
             onCanPlay={draw}
             onSeeked={draw}
